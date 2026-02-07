@@ -1,0 +1,401 @@
+openapi: 3.0.3
+info:
+  title: Claims Management System API
+  description: |
+    REST API for claim managers to manage claims and their associated damages.
+    Total Amount of a claim is computed as the sum of all damage prices.
+    Damages can only be added, updated or deleted when the claim status is Pending.
+    A claim with at least one high-severity damage requires a description of more than 100 characters
+    to transition to Finished status.
+  version: 1.0.0
+  contact:
+    name: API Support
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development
+
+tags:
+  - name: claims
+    description: Claim operations
+  - name: damages
+    description: Damage operations (scoped to a claim)
+
+paths:
+  /claims:
+    get:
+      tags: [claims]
+      summary: List all claims
+      operationId: listClaims
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ClaimStatus'
+          description: Filter by claim status (optional)
+      responses:
+        '200':
+          description: List of claims
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Claim'
+    post:
+      tags: [claims]
+      summary: Create a new claim
+      operationId: createClaim
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimCreate'
+      responses:
+        '201':
+          description: Claim created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /claims/{claimId}:
+    parameters:
+      - $ref: '#/components/parameters/ClaimId'
+    get:
+      tags: [claims]
+      summary: Get claim by ID with damages and total amount
+      operationId: getClaimById
+      description: |
+        Returns the claim with its associated damages array and totalAmount
+        (sum of all damage prices). Used for the claim detail view.
+      responses:
+        '200':
+          description: Claim with damages and computed total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimWithDamages'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [claims]
+      summary: Update a claim
+      operationId: updateClaim
+      description: |
+        Updates claim fields.
+
+        Status transition rules:
+        - Canceled: only allowed when current status is Pending.
+        - Finished: if the claim has at least one damage with severity "high", the claim
+          description MUST have more than 100 characters (server returns 400 otherwise).
+          No minimum length applies when there is no high-severity damage.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimUpdate'
+      responses:
+        '200':
+          description: Updated claim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [claims]
+      summary: Delete a claim
+      operationId: deleteClaim
+      responses:
+        '204':
+          description: Claim deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /claims/{claimId}/damages:
+    parameters:
+      - $ref: '#/components/parameters/ClaimId'
+    get:
+      tags: [damages]
+      summary: List damages for a claim
+      operationId: listDamages
+      description: Returns all damages associated with the claim.
+      responses:
+        '200':
+          description: List of damages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Damage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [damages]
+      summary: Add a damage to a claim
+      operationId: createDamage
+      description: |
+        All fields (part, severity, imageUrl, price) are required.
+        Only allowed when the claim status is Pending.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DamageCreate'
+      responses:
+        '201':
+          description: Damage created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Damage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Claim is not Pending; damages cannot be managed
+
+  /claims/{claimId}/damages/{damageId}:
+    parameters:
+      - $ref: '#/components/parameters/ClaimId'
+      - name: damageId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Unique identifier of the damage
+    get:
+      tags: [damages]
+      summary: Get a damage by ID
+      operationId: getDamageById
+      responses:
+        '200':
+          description: Damage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Damage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [damages]
+      summary: Update a damage
+      operationId: updateDamage
+      description: Only allowed when the claim status is Pending.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DamageUpdate'
+      responses:
+        '200':
+          description: Updated damage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Damage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Claim is not Pending; damages cannot be managed
+    delete:
+      tags: [damages]
+      summary: Delete a damage
+      operationId: deleteDamage
+      description: Only allowed when the claim status is Pending.
+      responses:
+        '204':
+          description: Damage deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Claim is not Pending; damages cannot be managed
+
+components:
+  parameters:
+    ClaimId:
+      name: claimId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Unique identifier of the claim
+
+  schemas:
+    ClaimStatus:
+      type: string
+      enum: [Pending, In Review, Finished, Canceled]
+      description: |
+        Pending - initial state; damages can be managed. Canceled can only be set from Pending.
+        In Review - no damage changes. Finished - requires description length > 100 if any damage has high severity.
+
+    Severity:
+      type: string
+      enum: [low, mid, high]
+      description: Damage severity level.
+
+    Claim:
+      type: object
+      required: [title, description, status]
+      properties:
+        id:
+          type: string
+          description: Unique identifier (assigned by server)
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/ClaimStatus'
+        totalAmount:
+          type: number
+          minimum: 0
+          description: Computed as sum of all associated damage prices (read-only in list view)
+
+    ClaimWithDamages:
+      allOf:
+        - $ref: '#/components/schemas/Claim'
+        - type: object
+          required: [damages]
+          properties:
+            damages:
+              type: array
+              items:
+                $ref: '#/components/schemas/Damage'
+      description: Claim with damages array and totalAmount for detail view.
+
+    ClaimCreate:
+      type: object
+      required: [title, description]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/ClaimStatus'
+          default: Pending
+
+    ClaimUpdate:
+      type: object
+      minProperties: 1
+      description: |
+        When sending status "Finished", the server validates: if the claim has any
+        damage with severity "high", description must have more than 100 characters.
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          description: When transitioning to Finished with high-severity damages present, must be longer than 100 characters.
+        status:
+          $ref: '#/components/schemas/ClaimStatus'
+
+    Damage:
+      type: object
+      required: [part, severity, imageUrl, price, score]
+      properties:
+        id:
+          type: string
+          description: Unique identifier (assigned by server)
+        part:
+          type: string
+          description: Part or description of the damage
+          minLength: 1
+        severity:
+          $ref: '#/components/schemas/Severity'
+        imageUrl:
+          type: string
+          format: uri
+          minLength: 1
+        price:
+          type: number
+          minimum: 0
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+
+    DamageCreate:
+      type: object
+      required: [part, severity, imageUrl, price]
+      properties:
+        part:
+          type: string
+          minLength: 1
+        severity:
+          $ref: '#/components/schemas/Severity'
+        imageUrl:
+          type: string
+          format: uri
+          minLength: 1
+        price:
+          type: number
+          minimum: 0
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+
+    DamageUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        part:
+          type: string
+          minLength: 1
+        severity:
+          $ref: '#/components/schemas/Severity'
+        imageUrl:
+          type: string
+          format: uri
+          minLength: 1
+        price:
+          type: number
+          minimum: 0
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+
+  responses:
+    BadRequest:
+      description: Validation error or business rule violation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

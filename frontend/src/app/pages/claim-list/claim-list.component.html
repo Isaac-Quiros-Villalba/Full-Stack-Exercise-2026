@@ -1,0 +1,28 @@
+<div class="claim-list">
+  <h1>Claims</h1>
+
+  @if (loading) {
+    <p>Loading…</p>
+  } @else if (error) {
+    <p class="error">{{ error }}</p>
+  } @else {
+    <nav class="toolbar">
+      <a routerLink="/claims/new" class="btn primary">New claim</a>
+    </nav>
+
+    @if (claims.length === 0) {
+      <p>No claims yet. Create one to get started.</p>
+    } @else {
+      <ul class="list">
+        @for (claim of claims; track claim.id) {
+          <li>
+            <a [routerLink]="['/claims', claim.id]" class="card">
+              <span class="title">{{ claim.title }}</span>
+              <span class="meta">{{ claim.status }} · {{ claim.totalAmount | currency:'EUR' }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>

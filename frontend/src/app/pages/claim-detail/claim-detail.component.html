@@ -1,0 +1,280 @@
+<div class="claim-detail">
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else if (error()) {
+    <p class="error">{{ error() }}</p>
+    <a routerLink="/claims">Back to list</a>
+  } @else {
+    @let c = claim();
+    @if (c) {
+      <nav class="breadcrumb">
+        <a routerLink="/claims">Claims</a>
+        <span>{{ c.title }}</span>
+      </nav>
+
+      @if (!editingDescription()) {
+        <h1>{{ c.title }}</h1>
+      }
+      <p class="meta">Status: {{ c.status }}</p>
+      <div class="description-block">
+        @if (editingDescription()) {
+          <form [formGroup]="claimEditForm" (ngSubmit)="saveClaimEdit()" class="claim-edit-form">
+            @if (descriptionError()) {
+              <p class="error">{{ descriptionError() }}</p>
+            }
+            <div class="field">
+              <label for="claim-title">Title <span class="required">*</span></label>
+              <input id="claim-title" type="text" formControlName="title" />
+              @if (claimEditForm.get('title')?.invalid && claimEditForm.get('title')?.touched) {
+                <span class="hint">Required.</span>
+              }
+            </div>
+            <div class="field">
+              <label for="claim-description">Description <span class="required">*</span></label>
+              <textarea id="claim-description" formControlName="description" rows="4" class="description-textarea"></textarea>
+              <span class="char-count">{{ (claimEditForm.get('description')?.value ?? '').length }} characters</span>
+            </div>
+            <div class="description-actions">
+              <button type="submit" class="btn primary" [disabled]="claimEditForm.invalid || savingDescription()">
+                {{ savingDescription() ? 'Saving…' : 'Save' }}
+              </button>
+              <button type="button" class="btn secondary" (click)="cancelEditDescription()">Cancel</button>
+            </div>
+          </form>
+        } @else {
+          <p class="description">{{ c.description }}</p>
+          @if (c.status !== 'Canceled' && c.status !== 'Finished') {
+            <button type="button" class="btn secondary" (click)="startEditDescription()">Edit</button>
+          }
+        }
+      </div>
+
+      <section class="damages-section">
+        <h2>Damages</h2>
+
+        <table class="damages-table">
+          <thead>
+            <tr>
+              <th>Part</th>
+              <th>Severity</th>
+              <th>Image</th>
+              <th>Price</th>
+              <th>Score</th>
+              @if (canManageDamages()) {
+                <th></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of damages(); track d.id) {
+              @if (editingDamageId() === d.id) {
+                <tr class="edit-row">
+                  <td colspan="6">
+                    <form [formGroup]="editDamageForm" (ngSubmit)="saveEditDamage()" class="inline-edit-form">
+                      <div class="inline-fields">
+                        <div class="field">
+                          <label>Part <span class="required">*</span></label>
+                          <input type="text" formControlName="part" />
+                        </div>
+                        <div class="field">
+                          <label>Severity <span class="required">*</span></label>
+                          <select formControlName="severity">
+                            @for (s of severities; track s) {
+                              <option [value]="s">{{ s }}</option>
+                            }
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label>Image URL <span class="required">*</span></label>
+                          <input type="url" formControlName="imageUrl" />
+                        </div>
+                        <div class="field">
+                          <label>Price <span class="required">*</span></label>
+                          <input type="number" formControlName="price" min="0" step="0.01" />
+                        </div>
+                        <div class="field">
+                          <label>Score <span class="required">*</span></label>
+                          <input type="number" formControlName="score" min="1" max="10" />
+                        </div>
+                        <div class="field actions">
+                          <button
+                            type="submit"
+                            class="btn primary"
+                            [disabled]="editDamageForm.invalid || savingEdit()"
+                            [attr.title]="editDamageButtonDisabledTitle"
+                          >
+                            {{ savingEdit() ? 'Saving…' : 'Save' }}
+                          </button>
+                          <button type="button" class="btn secondary" (click)="cancelEditDamage()">
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              } @else {
+                <tr>
+                  <td>{{ d.part }}</td>
+                  <td>{{ d.severity }}</td>
+                  <td>
+                    <a [href]="d.imageUrl" target="_blank" rel="noopener">Link</a>
+                  </td>
+                  <td>{{ d.price | currency:'EUR' }}</td>
+                  <td>{{ d.score }}</td>
+                  @if (canManageDamages()) {
+                    <td class="cell-actions">
+                      <button type="button" class="btn secondary" (click)="startEditDamage(d)">Edit</button>
+                      <button type="button" class="btn danger" (click)="removeDamage(d)">Delete</button>
+                    </td>
+                  }
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+
+        <p class="total">
+          <strong>Total: {{ totalAmount() | currency:'EUR' }}</strong>
+        </p>
+
+        <div class="damages-toolbar">
+          <div class="toolbar-left">
+            @if (canManageDamages()) {
+              @if (!showAddDamageForm()) {
+                <button type="button" class="btn primary" (click)="showAddDamage()">Add damage</button>
+              }
+            } @else {
+              <p class="hint">Damages can only be added or edited when the claim status is Pending.</p>
+            }
+          </div>
+          <div class="toolbar-right">
+            @if (statusError()) {
+              <p class="error">{{ statusError() }}</p>
+            }
+            <div class="status-actions">
+              @if (c.status === 'Pending') {
+                <span class="status-action-with-hint">
+                  @if (markInReviewDisabledTitle(); as hint) {
+                    <span class="status-hint">{{ hint }}</span>
+                  }
+                  <button
+                    type="button"
+                    class="btn primary"
+                    (click)="setClaimStatus('In Review')"
+                    [disabled]="updatingStatus() || editingDamageId() !== null || damages().length === 0"
+                    [attr.title]="markInReviewDisabledTitle()"
+                  >
+                    {{ updatingStatus() ? 'Updating…' : 'Mark In Review' }}
+                  </button>
+                </span>
+                <button
+                  type="button"
+                  class="btn danger"
+                  (click)="confirmCancelClaim()"
+                  [disabled]="updatingStatus() || editingDamageId() !== null"
+                  [attr.title]="statusButtonDisabledTitle()"
+                >
+                  Cancel claim
+                </button>
+              }
+              @if (c.status === 'In Review') {
+                <button
+                  type="button"
+                  class="btn secondary"
+                  (click)="setClaimStatus('Pending')"
+                  [disabled]="updatingStatus() || editingDamageId() !== null"
+                  [attr.title]="statusButtonDisabledTitle()"
+                >
+                  Back to Pending
+                </button>
+                <button
+                  type="button"
+                  class="btn primary"
+                  (click)="setClaimStatus('Finished')"
+                  [disabled]="updatingStatus() || editingDamageId() !== null || !canMarkFinished()"
+                  [attr.title]="markFinishedDisabledTitle()"
+                >
+                  {{ updatingStatus() ? 'Updating…' : 'Mark Finished' }}
+                </button>
+              }
+              @if (c.status === 'Finished') {
+                <button
+                  type="button"
+                  class="btn secondary"
+                  (click)="setClaimStatus('In Review')"
+                  [disabled]="updatingStatus() || editingDamageId() !== null"
+                  [attr.title]="statusButtonDisabledTitle()"
+                >
+                  Reopen (In Review)
+                </button>
+              }
+              @if (c.status === 'Canceled') {
+                <span class="hint">This claim has been canceled.</span>
+              }
+            </div>
+          </div>
+        </div>
+
+        @if (canManageDamages()) {
+          @if (showAddDamageForm()) {
+            <div class="add-damage">
+              <h3>Add damage</h3>
+              @if (damageError()) {
+                <p class="error">{{ damageError() }}</p>
+              }
+              <form [formGroup]="damageForm" (ngSubmit)="addDamage()">
+                <div class="field">
+                  <label for="part">Part (description) <span class="required">*</span></label>
+                  <input id="part" type="text" formControlName="part" />
+                  @if (damageForm.get('part')?.invalid && damageForm.get('part')?.touched) {
+                    <span class="hint">Required.</span>
+                  }
+                </div>
+                <div class="field">
+                  <label for="severity">Severity <span class="required">*</span></label>
+                  <select id="severity" formControlName="severity">
+                    @for (s of severities; track s) {
+                      <option [value]="s">{{ s }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="imageUrl">Image URL <span class="required">*</span></label>
+                  <input id="imageUrl" type="url" formControlName="imageUrl" />
+                  @if (damageForm.get('imageUrl')?.invalid && damageForm.get('imageUrl')?.touched) {
+                    <span class="hint">Required.</span>
+                  }
+                </div>
+                <div class="field">
+                  <label for="price">Price <span class="required">*</span></label>
+                  <input id="price" type="number" formControlName="price" min="0" step="0.01" />
+                  @if (damageForm.get('price')?.invalid && damageForm.get('price')?.touched) {
+                    <span class="hint">Required, non-negative.</span>
+                  }
+                </div>
+                <div class="field">
+                  <label for="score">Score (1–10) <span class="required">*</span></label>
+                  <input id="score" type="number" formControlName="score" min="1" max="10" />
+                </div>
+                <div class="form-actions">
+                  <button
+                    type="submit"
+                    class="btn primary"
+                    [disabled]="damageForm.invalid || submittingDamage()"
+                    [attr.title]="addDamageButtonDisabledTitle"
+                  >
+                    {{ submittingDamage() ? 'Adding…' : 'Add damage' }}
+                  </button>
+                  <button type="button" class="btn secondary" (click)="hideAddDamage()">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          }
+        }
+      </section>
+    }
+  }
+</div>

@@ -1,0 +1,34 @@
+<div class="claim-new">
+  <h1>New claim</h1>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    @if (error) {
+      <p class="error">{{ error }}</p>
+    }
+    <div class="field">
+      <label for="title">Title <span class="required">*</span></label>
+      <input id="title" type="text" formControlName="title" />
+      @if (form.get('title')?.invalid && form.get('title')?.touched) {
+        <span class="hint">Title is required.</span>
+      }
+    </div>
+    <div class="field">
+      <label for="description">Description <span class="required">*</span></label>
+      <textarea id="description" formControlName="description" rows="3"></textarea>
+      <span class="char-count">{{ (form.get('description')?.value ?? '').length }} characters</span>
+      @if (form.get('description')?.invalid && form.get('description')?.touched) {
+        <span class="hint">Description is required.</span>
+      }
+    </div>
+    <div class="actions">
+      <a routerLink="/claims" class="btn secondary">Cancel</a>
+      <button
+        type="submit"
+        class="btn primary"
+        [disabled]="form.invalid || submitting"
+        [attr.title]="createButtonDisabledTitle"
+      >
+        {{ submitting ? 'Creating…' : 'Create' }}
+      </button>
+    </div>
+  </form>
+</div>
